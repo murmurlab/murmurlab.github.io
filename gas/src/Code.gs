@@ -94,7 +94,7 @@ function kurulum() {
 // Yalnızca bilinen metin alanlarını ve renkleri yayınla.
 function tasarim_(v) {
   const fields =
-    'tag total goal left reached unset donors emptyDonors plans emptyPlans planned note signin hint login bank copy link watch footer'.split(
+    'total goal left reached unset donors emptyDonors plans emptyPlans planned note signin hint login bank copy link watch footer'.split(
       ' '
     );
   const text = {},
@@ -122,6 +122,7 @@ function tasarim_(v) {
     order,
     icon: v.icon,
     productsFirst: v.productsFirst === true,
+    summary: metin_(v.summary, 800),
   });
   if (encodeURIComponent(value).replace(/%[0-9A-F]{2}/g, '_').length > 8800)
     throw Error('Sayfa metinlerini kısalt.');
@@ -185,6 +186,7 @@ function durum_(p, me) {
   const result = { title: c.title, goal: c.goal, total, email: me };
   if (c.people > 0 && c.goal > 0) {
     const donated = rows.reduce((sum, row) => sum + (row.kind === 'Bağış' ? row.amount : 0), 0);
+    result.people = c.people;
     result.perPerson = Math.round(Math.max(0, c.goal - donated) / c.people);
   }
   if (data.tasarim) result.design = JSON.parse(data.tasarim);

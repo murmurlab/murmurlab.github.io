@@ -14,20 +14,25 @@
           16px/1.5 system-ui,
           sans-serif;
       }
-      #symbol > * {
-        float: right;
-        margin-left: 8px;
-        height: auto;
-        width: clamp(52px, 6.8vw, 108px);
+      .campaignTitle {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 24px;
       }
-      small {
-        font: bold 12px system-ui;
-        letter-spacing: 2px;
+      #symbol {
+        flex: 0 0 29%;
+        max-width: 200px;
+      }
+      #symbol > * {
+        display: block;
+        width: 100%;
+        height: auto;
       }
       h1 {
         line-height: 1.15;
         letter-spacing: -1px;
-        margin: 12px 0 24px;
+        margin: 0;
         overflow-wrap: anywhere;
       }
       .amounts {
@@ -35,7 +40,7 @@
         justify-content: space-between;
         gap: 12px;
         align-items: baseline;
-        margin-bottom: 18px;
+        margin-bottom: 8px;
       }
       .amounts > div {
         min-width: 0;
@@ -73,18 +78,125 @@
         gap: 12px;
         flex-wrap: wrap;
       }
-      aside {
-        height: 13px;
-        background: #ffffff29;
-        border-radius: 9px;
-        margin: 14px 0 24px;
-        overflow: hidden;
+      #campaign {
+        --stripe: repeating-linear-gradient(135deg, #e6e9e8 0 4px, #bec8c5 4px 6px);
       }
       #bar {
+        position: relative;
+        isolation: isolate;
+        border-radius: 16px;
+        background: color-mix(in srgb, currentColor 15%, transparent);
+        overflow: hidden;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        height: clamp(54px, 5vw, 76px);
+      }
+      #bar > span {
+        container-type: inline-size;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        flex: none;
+      }
+      #bar strong {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        font-size: min(var(--fit), clamp(18px, 1.8vw, 30px));
+        line-height: 1;
+      }
+      #bar .gift {
+        width: var(--donated);
+        background: var(--stripe);
+        color: #123e38;
+      }
+      #bar .paid {
+        width: calc(var(--collected) - var(--donated));
+        background: var(--highlight);
+        color: var(--onFill);
+      }
+      #bar .balance {
+        width: calc(100% - var(--collected));
+      }
+      #bar::after {
+        content: '';
+        position: absolute;
+        inset: 0 0 0 var(--donated);
+        pointer-events: none;
+        background: linear-gradient(to left, #0002 1px, #fff2 1px 2px, transparent 2px)
+          left top / var(--shareWidth) 100% repeat-x;
+        clip-path: inset(0 2px 0 0);
+      }
+      .guides {
         display: block;
-        height: 100%;
-        background: #c9f589;
-        border-radius: 9px;
+        width: 100%;
+        height: 8px;
+        margin: 5px 0 12px;
+        fill: none;
+        stroke: currentColor;
+        opacity: 0.8;
+      }
+      .guides path {
+        vector-effect: non-scaling-stroke;
+        stroke-width: 1.25;
+      }
+      .guides .paid {
+        stroke: var(--highlight);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 12px;
+        font-size: clamp(13px, 1.05vw, 17px);
+      }
+      .legend > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+      }
+      #totalLegend::before,
+      .legend > span::before {
+        content: '';
+        display: block;
+        flex-shrink: 0;
+        width: 13px;
+        height: 13px;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--onHero) 15%, transparent);
+        outline: 1px solid color-mix(in srgb, var(--onHero) 30%, transparent);
+      }
+      .legend .gift::before {
+        background: var(--stripe);
+      }
+      .legend .paid::before {
+        background: var(--highlight);
+      }
+      .legend .paid {
+        color: var(--highlight);
+      }
+      #share small {
+        display: block;
+        color: var(--onHero);
+        opacity: 0.85;
+        font-size: 13px;
+      }
+      #remainingGuide {
+        stroke: var(--balanceColor);
+      }
+      .legend b {
+        font-size: 1.2em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .legend .balance::before {
+        outline-color: var(--balanceColor);
+      }
+      @media (max-width: 600px) {
+        .legend { gap: 6px; }
+        .legend > span { display: grid; grid-template-columns: auto 1fr; gap: 2px 5px; }
+        .legend b { grid-column: 1 / -1; }
       }
       h2 {
         margin: 0;
@@ -188,6 +300,18 @@
         list-style: none;
       }
       .payments b:last-child {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .surplus {
+        display: inline-block;
+        margin-inline-start: 7px;
+        padding: 1px 6px;
+        border-radius: 6px;
+        color: #096339;
+        background: #dcf8e6;
+        font-size: 0.9em;
+        font-weight: 700;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
@@ -302,34 +426,31 @@
         margin: clamp(16px, 3vw, 48px) auto;
         padding: 0;
       }
-      #columns,
       #products {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--gap);
         align-items: start;
       }
-      .stack,
+      #columns,
       #layout {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: var(--gap);
         min-width: 0;
       }
-      #second {
-        align-self: stretch;
+      .stack {
+        display: flex;
+        align-items: stretch;
+        gap: var(--gap);
+        min-width: 0;
       }
-      #second section {
+      .stack > * {
+        flex: 1 1 0;
+      }
+      #transfer {
         display: flex;
         flex-direction: column;
-      }
-      #second .payments:not(:empty) {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-evenly;
-      }
-      #second section:has(.payments:empty) {
         justify-content: center;
       }
       #app section,
@@ -348,20 +469,51 @@
         background: var(--hero);
         color: var(--onHero);
       }
-      small {
-        color: var(--highlight, #c9f589);
-      }
       h1 {
         font-size: clamp(28px, 3.15vw, 62px);
       }
+      .ratio {
+        font-size: clamp(20px, 2.25vw, 40px);
+        font-weight: 700;
+        line-height: 1.25;
+        margin-top: 4px;
+        text-wrap: balance;
+      }
+      .ratio span {
+        display: inline-block;
+        max-width: 100%;
+      }
+      #goal::before {
+        content: '/ ';
+        opacity: 0.65;
+      }
+      #goal:empty {
+        display: none;
+      }
       #total {
-        font-size: clamp(30px, 3.7vw, 68px);
+        color: var(--totalColor);
       }
-      #bar {
-        background: var(--highlight, #c9f589);
+      #totalLegend:not([hidden]) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        min-width: max-content;
+        white-space: nowrap;
+        color: var(--totalColor);
+        font-size: clamp(13px, 1.05vw, 17px);
       }
-      aside {
-        background: color-mix(in srgb, currentColor 17%, transparent);
+      #totalLegend::before {
+        background: var(--totalColor);
+      }
+      #totalPct {
+        font-size: clamp(16px, 1.5vw, 24px);
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+      }
+      #totalGuide {
+        margin: 4px 0 5px;
+        color: var(--totalColor);
       }
       h2 {
         font-size: clamp(20px, 1.6vw, 31px);
@@ -446,6 +598,21 @@
         padding: 14px;
         border-radius: 14px;
         margin-top: 14px;
+      }
+      #productSummary {
+        margin-top: clamp(20px, 2vw, 32px);
+        padding-top: clamp(18px, 1.6vw, 26px);
+        border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+      }
+      #transfer:has(#signin[hidden] + #bank[hidden] + #user[hidden]) #productSummary {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
+      }
+      #app #summaryText {
+        white-space: pre-line;
+        line-height: 1.6;
+        margin: 10px 0 0;
       }
       #bank {
         display: flex;
@@ -717,7 +884,12 @@
           width: calc(100% - 28px);
           margin: 14px auto 28px;
         }
-        #columns,
+        .stack {
+          flex-direction: column;
+        }
+        .stack > * {
+          flex: none;
+        }
         #products {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -740,8 +912,15 @@
         .dialogFoot {
           padding: 14px 16px;
         }
-        #symbol > * {
-          width: 56px;
+        .campaignTitle {
+          gap: 6px;
+          margin-bottom: 18px;
+        }
+        h1 {
+          font-size: clamp(22px, 6vw, 28px);
+        }
+        .amounts {
+          font-size: 14px;
         }
         #normal button,
         #editBar button,
@@ -794,25 +973,40 @@
           <div id="columns">
             <div id="first" class="stack">
               <header id="campaign">
-                <div id="symbol" aria-hidden="true"></div>
-                <small data-t="tag"></small>
-                <h1 id="title"></h1>
+                <div class="campaignTitle">
+                  <h1 id="title"></h1>
+                  <div id="symbol" aria-hidden="true"></div>
+                </div>
                 <div class="amounts">
                   <div>
-                    <div data-t="total"></div>
-                    <strong id="total"></strong>
+                    <div><span data-t="total"></span> / <span id="goalLabel"></span></div>
+                    <div class="ratio"><span id="total"></span> <span id="goal"></span></div>
                   </div>
                   <div id="share" hidden>
-                    <div>Kişi başı</div>
+                    <div>Kişi başı <span id="people"></span></div>
+                    <small>Bağış hariç</small>
                     <strong id="perPerson"></strong>
                   </div>
                 </div>
-                <article>
-                  <span id="goal"></span>
-                  <b id="pct"></b>
-                </article>
-                <aside><i id="bar"></i></aside>
-                <div id="left"></div>
+                <div id="totalLegend" hidden>Toplanan <strong id="totalPct"></strong></div>
+                <svg id="totalGuide" class="guides" aria-hidden="true" viewBox="0 0 1000 8" preserveAspectRatio="none">
+                  <path id="totalRange" transform="translate(0 8) scale(1 -1)" />
+                </svg>
+                <div id="bar">
+                  <span class="gift"><strong id="giftPct"></strong></span>
+                  <span class="paid"><strong id="paidPct"></strong></span>
+                  <span class="balance"><strong id="remainingPct"></strong></span>
+                </div>
+                <svg class="guides" aria-hidden="true" viewBox="0 0 1000 8" preserveAspectRatio="none">
+                  <path id="giftGuide" />
+                  <path id="paidGuide" class="paid" />
+                  <path id="remainingGuide" />
+                </svg>
+                <div class="legend">
+                  <span class="gift">Bağış <b id="giftAmount"></b></span>
+                  <span class="paid">Ödeme <b id="paidAmount"></b></span>
+                  <span class="balance"><span id="remainingLabel"></span><b id="remainingAmount"></b></span>
+                </div>
               </header>
               <section id="transfer">
                 <div id="signin" hidden>
@@ -829,6 +1023,10 @@
                   <button id="copy" data-t="copy"></button>
                 </div>
                 <p id="user" hidden></p>
+                <div id="productSummary" hidden>
+                  <h2>Ürün detayları</h2>
+                  <p id="summaryText"></p>
+                </div>
               </section>
             </div>
             <div id="second" class="stack">
@@ -1020,7 +1218,7 @@
           </label>
           <button id="defaultColors" class="soft">Başlangıç renklerine dön</button>
           <h3>Bölüm sırası</h3>
-          <p>Telefonda önce sol, ardından sağ sütun görünür.</p>
+          <p>Telefonda kartlar bu sırayla alt alta görünür.</p>
           <div id="order"></div>
           <label class="privacy">
             <input type="checkbox" id="productsFirst" />
@@ -1349,7 +1547,6 @@
           accent: '#c9f589',
         },
         text: {
-          tag: 'KATKI TAKİBİ',
           total: 'Toplanan tutar',
           goal: 'Hedef',
           left: 'Kalan',
@@ -1402,15 +1599,18 @@
         for (const [k, v] of Object.entries(c)) css.setProperty('--' + k, v);
         const onHero = contrast(c.hero) > 0.18 ? '#111111' : '#ffffff';
         css.setProperty('--onHero', onHero);
-        css.setProperty(
-          '--onAccent',
-          ratio(c.accent, '#123e38') >= 4.5
+        css.setProperty('--totalColor', onHero === '#ffffff' ? '#ffbf83' : '#963b10');
+        css.setProperty('--balanceColor', onHero === '#ffffff' ? '#c1c9c8' : '#495354');
+        const textOn = (color) =>
+          ratio(color, '#123e38') >= 4.5
             ? '#123e38'
-            : contrast(c.accent) > 0.18
+            : contrast(color) > 0.18
               ? '#000000'
-              : '#ffffff'
-        );
-        css.setProperty('--highlight', ratio(c.hero, c.accent) >= 3 ? c.accent : onHero);
+              : '#ffffff';
+        css.setProperty('--onAccent', textOn(c.accent));
+        const fill = ratio(c.hero, c.accent) >= 3 ? c.accent : onHero;
+        css.setProperty('--highlight', fill);
+        css.setProperty('--onFill', textOn(fill));
         const symbol = el('symbol');
         symbol.replaceChildren();
         if (icon === 'printer') symbol.append(printer.cloneNode(true));
@@ -1445,9 +1645,10 @@
         document.querySelectorAll('[data-t]').forEach((n) => (n.textContent = t[n.dataset.t]));
         const { goal, total, plans } = view;
         const ready = Number.isFinite(goal) && goal > 0 && Number.isFinite(total);
-        el('goal').textContent = goal === 0 ? t.unset : t.goal + ' · ' + money(goal);
-        el('left').textContent =
-          ready && total >= goal ? t.reached : t.left + ' ' + (ready ? money(goal - total) : '—');
+        el('goalLabel').textContent = goal === 0 ? t.unset : t.goal;
+        el('goal').textContent = goal === 0 ? '' : money(goal);
+        const reached = ready && total >= goal;
+        el('remainingLabel').textContent = reached ? t.reached : t.left;
         el('plansTotal').textContent = plans?.length
           ? t.planned + ' · ' + money(plans.reduce((n, p) => n + p.amount, 0))
           : '';
@@ -1463,7 +1664,7 @@
         list.replaceChildren();
         design.order.forEach((key, i) => {
           const row = make('article');
-          row.append(make('span', (i < 2 ? 'Sol · ' : 'Sağ · ') + names[key]));
+          row.append(make('span', ['Üst sol', 'Üst sağ', 'Alt sol', 'Alt sağ'][i] + ' · ' + names[key]));
           for (const step of [-1, 1]) {
             const b = control(step === -1 ? '↑' : '↓', () => {
               const a = design.order;
@@ -1539,13 +1740,22 @@
         el('productSection').hidden = !editing && !data.blocks.length;
         el('addBlock').hidden = !editing;
       }
-      function inlineText(node, label, enabled) {
-        if (enabled) editable(node, label, true);
+      function inlineText(node, label, enabled, single = true) {
+        if (enabled) editable(node, label, single);
         else {
           for (const name of ['contenteditable', 'data-hint', 'role', 'aria-label'])
             node.removeAttribute(name);
           node.onpaste = node.ondrop = node.onkeydown = null;
         }
+      }
+      function drawGuide(id, start, end) {
+        const path = el(id);
+        if (end <= start) {
+          path.removeAttribute('d');
+          return;
+        }
+        const inset = Math.min(4, (end - start) * 2);
+        path.setAttribute('d', `M${start * 10 + inset} 0 V7 H${end * 10 - inset} V0`);
       }
       function renderPage() {
         const editing = !!draft && !preview;
@@ -1593,14 +1803,56 @@
         el('bank').hidden = !bank;
         el('account').value = bank ? view.iban : '';
         el('recipient').textContent = bank ? view.owner : '';
-        el('transfer').hidden = el('signin').hidden && !bank && !view.denied;
+        const summaryText = el('summaryText');
+        summaryText.textContent = design.summary || '';
+        inlineText(summaryText, 'Ürün açıklamasını buraya yazın', editing, false);
+        summaryText.oninput = editing ? () => { design.summary = (summaryText.innerText ?? summaryText.textContent).trim(); } : null;
+        el('productSummary').hidden = !editing && !design.summary;
+        el('transfer').hidden = el('signin').hidden && !bank && !view.denied && el('productSummary').hidden;
         const ready = Number.isFinite(view.total) && Number.isFinite(view.goal) && view.goal > 0;
-        const pct = ready ? Math.min(100, Math.floor((view.total * 100) / view.goal)) : 0;
-        el('pct').textContent = ready ? '%' + pct : '—';
-        el('bar').style.width = pct + '%';
+        const donated = (view.donations || []).reduce(
+          (sum, row) => sum + (row.kind === 'Bağış' ? row.amount : 0),
+          0
+        );
+        const paid = view.total - donated;
+        // Hedef aşılırsa iki bölümün birbirine oranını koru.
+        const scale = ready ? 100 / Math.max(view.goal, view.total) : 0;
+        const bar = el('bar');
+        const giftEnd = Math.min(100, donated * scale);
+        const collectedEnd = ready && view.total >= view.goal ? 100 : view.total * scale;
+        // En büyük kalan yöntemiyle üç tam yüzdeyi 100'e tamamla.
+        const widths = [giftEnd, collectedEnd - giftEnd, 100 - collectedEnd];
+        const percents = widths.map(Math.floor);
+        const order = [0, 1, 2].sort((a, b) => (widths[b] - percents[b]) - (widths[a] - percents[a]));
+        const missing = 100 - percents.reduce((sum, n) => sum + n, 0);
+        for (const i of order.slice(0, missing)) percents[i]++;
+        ['giftPct', 'paidPct', 'remainingPct'].forEach((id, i) => {
+          const fit = percents[i] === 100 ? '29cqi' : percents[i] >= 10 ? '36cqi' : '48cqi';
+          el(id).style.setProperty('--fit', fit);
+          el(id).textContent = ready && widths[i] > 0 ? '%' + percents[i] : '';
+        });
+        bar.style.setProperty('--shareWidth', ready && view.people > 1 ? 100 / view.people + '%' : '200%');
+        el('totalLegend').hidden = !ready;
+        el('totalLegend').style.width = collectedEnd + '%';
+        el('totalPct').textContent = ready ? '%' + (100 - percents[2]) : '';
+        el('totalGuide').hidden = !(collectedEnd > 0);
+        drawGuide('totalRange', 0, collectedEnd);
+        bar.style.setProperty('--donated', giftEnd + '%');
+        bar.style.setProperty('--collected', collectedEnd + '%');
+        drawGuide('giftGuide', 0, giftEnd);
+        drawGuide('paidGuide', giftEnd, collectedEnd);
+        drawGuide('remainingGuide', collectedEnd, 100);
+        el('remainingAmount').textContent = ready ? money(Math.max(0, view.goal - view.total)) : '—';
+        el('paidAmount').textContent = Number.isFinite(view.total) ? money(paid) : '—';
+        el('giftAmount').textContent = Number.isFinite(view.total) ? money(donated) : '—';
+        el('people').textContent = view.people ? '(' + view.people + ' kişi)' : '';
         el('total').textContent = money(view.total);
         el('share').hidden = !Number.isFinite(view.perPerson);
-        el('perPerson').textContent = money(view.perPerson);
+        el('perPerson').textContent = Number.isFinite(view.perPerson)
+          ? (view.perPerson / 100).toLocaleString('tr-TR', {
+              minimumFractionDigits: view.perPerson % 100 ? 2 : 0,
+            }) + ' ₺'
+          : '—';
         drawDonations(view.donations);
         drawDonations(view.plans || [], 'plans');
         el('app').hidden = false;
@@ -1683,6 +1935,15 @@
       }
       el('planCancel').onclick = () => editPlan(null);
 
+      function appendSurplus(target, row) {
+        if (row.kind !== 'Ödeme' || !Number.isFinite(view.perPerson) || row.amount <= view.perPerson)
+          return;
+        const extra = make('span', '+' + money(row.amount - view.perPerson));
+        extra.className = 'surplus';
+        extra.title = 'Güncel kişi başı tutarın üzerindeki ödeme';
+        target.append(extra);
+      }
+
       function drawDonations(rows, id = 'donations', manage = false) {
         const list = el(id);
         list.replaceChildren();
@@ -1695,6 +1956,7 @@
         }
         if (!Array.isArray(rows)) return;
 
+        const hasDonation = rows.some((r) => r?.kind === 'Bağış' && r.amount > 0);
         for (const row of rows) {
           if (!row) continue;
           const item = document.createElement('li');
@@ -1704,6 +1966,7 @@
           const amount = document.createElement('b');
           name.textContent = row.name || 'Anonim';
           amount.textContent = money(row.amount);
+          if (id === 'donations' && hasDonation) appendSurplus(amount, row);
           const identity = make('div');
           identity.append(name);
           if (row.kind) {
@@ -1850,6 +2113,7 @@
         const cash = c.rows.reduce((s, r) => s + (r.method === 'Elden' ? r.amount : 0), 0);
         el('summary').textContent = 'Elden ' + money(cash) + ' · IBAN ' + money(d.total - cash);
         el('list').replaceChildren();
+        const hasDonation = c.rows.some((r) => r.kind === 'Bağış' && r.amount > 0);
         for (const r of c.rows) {
           const item = document.createElement('div');
           item.className = 'row';
@@ -1859,13 +2123,16 @@
             r.hideName !== false || !r.name ? 'İsim gizli' : 'İsim açık',
             r.kind,
             money(r.amount),
+          ].filter(Boolean).join(' · ');
+          if (hasDonation) appendSurplus(info, r);
+          info.append(' · ' + [
             r.method,
             r.date,
             r.publicNote && 'Açık not · ' + r.publicNote,
             r.note && 'Özel not · ' + r.note,
           ]
             .filter(Boolean)
-            .join(' · ');
+            .join(' · '));
           item.append(info);
           for (const label of ['Düzenle', 'Sil']) {
             const b = document.createElement('button');
