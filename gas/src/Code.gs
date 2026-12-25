@@ -173,7 +173,62 @@ function detaylar_(input, update) {
   update.detaylar = JSON.stringify({ title, count: input.blocks.length });
 }
 
-function durum_(p, me) {
+function baslat42_(state) {
+  const uid = PropertiesService.getScriptProperties().getProperty('INTRA_UID');
+  if (!uid || typeof state !== 'string' || !/^[a-f0-9-]{36}$/.test(state)) throw Error('42 girişi yapılandırılmadı.');
+  CacheService.getScriptCache().put('state42:' + state, '1', 600);
+  return 'https://api.intra.42.fr/oauth/authorize?response_type=code&scope=public&client_id=' +
+    encodeURIComponent(uid) + '&redirect_uri=' + encodeURIComponent(SITE_URL) + '&state=' + state;
+}
+
+function giris42_(callback) {
+  const { state, code } = callback;
+  if (typeof code !== 'string' || !code || code.length > 1024 || typeof state !== 'string' || !/^[a-f0-9-]{36}$/.test(state)) return '';
+  const cache = CacheService.getScriptCache();
+  const valid = kilit_(() => {
+    const key = 'state42:' + state;
+    const exists = cache.get(key);
+    cache.remove(key);
+    return exists;
+  });
+  if (!valid) return '';
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const response = UrlFetchApp.fetch('https://api.intra.42.fr/oauth/token', {
+      method: 'post',
+      muteHttpExceptions: true,
+      followRedirects: false,
+      payload: {
+        grant_type: 'authorization_code',
+        client_id: props.getProperty('INTRA_UID'),
+        client_secret: props.getProperty('INTRA_SECRET'),
+        redirect_uri: SITE_URL,
+        code,
+      },
+    });
+    if (response.getResponseCode() !== 200) return '';
+    const token = JSON.parse(response.getContentText()).access_token;
+    if (!token) return '';
+    const profile = UrlFetchApp.fetch('https://api.intra.42.fr/v2/me', {
+      headers: { Authorization: 'Bearer ' + token },
+      followRedirects: false,
+      muteHttpExceptions: true,
+    });
+    if (profile.getResponseCode() !== 200 || !JSON.parse(profile.getContentText()).id) return '';
+    const session = Utilities.getUuid();
+    cache.put('intra:' + session, '1', 21600);
+    return session;
+  } catch (err) {
+    return '';
+  }
+}
+
+function yetki42_(token) {
+  return typeof token === 'string' && /^[a-f0-9-]{36}$/.test(token) &&
+    CacheService.getScriptCache().get('intra:' + token) === '1';
+}
+
+function durum_(p, me, intra) {
   const data = p.getProperties();
   if (!data.kampanya) throw Error('Önce yönetici kurulum işlevini çalıştırmalı.');
   const c = JSON.parse(data.kampanya);
@@ -190,6 +245,10 @@ function durum_(p, me) {
     result.perPerson = Math.round(Math.max(0, c.goal - donated) / c.people);
   }
   if (data.tasarim) result.design = JSON.parse(data.tasarim);
+  if (yetki42_(intra)) {
+    result.intra = intra;
+    result.extraProducts = data.EXTRA_PRODUCT_DETAILS || '';
+  }
   if (data.detaylar) {
     const { title, count } = JSON.parse(data.detaylar);
     result.details = {
@@ -230,14 +289,14 @@ function oturum_(token) {
   return CacheService.getScriptCache().get('oturum:' + token) || '';
 }
 
-function oku(token, ticket) {
+function oku(token, ticket, intra) {
   return kilit_((p) => {
     if (ticket) {
       const cache = CacheService.getScriptCache();
       const valid = typeof ticket === 'string' && /^[a-f0-9-]{36}$/.test(ticket);
       const email = valid ? cache.get('giris:' + ticket) : null;
       if (email) cache.remove('giris:' + ticket);
-      const view = durum_(p, email || '');
+      const view = durum_(p, email || '', intra);
       if (email) {
         view.session = Utilities.getUuid();
         cache.put('oturum:' + view.session, email, 21600);
@@ -246,19 +305,19 @@ function oku(token, ticket) {
       }
       return view;
     }
-    return durum_(p, oturum_(token));
+    return durum_(p, oturum_(token), intra);
   });
 }
 
-function cikis(token) {
+function cikis(token, intra) {
   return kilit_((p) => {
     if (typeof token === 'string' && /^[a-f0-9-]{36}$/.test(token))
       CacheService.getScriptCache().remove('oturum:' + token);
-    return durum_(p, '');
+    return durum_(p, '', intra);
   });
 }
 
-function kaydet(input) {
+function kaydet(input, intra) {
   return kilit_((p) => {
     if (!input || typeof input !== 'object') throw Error('Geçersiz istek.');
     const me = oturum_(input.session),
@@ -343,7 +402,7 @@ function kaydet(input) {
     if (input.type === 'details') {
       for (let i = input.blocks.length; i < oldCount; i++) p.deleteProperty('detay_' + i);
     }
-    return durum_(p, me);
+    return durum_(p, me, intra);
   });
 }
 
@@ -362,9 +421,16 @@ function doPost(e) {
   try {
     const raw = e && e.postData && e.postData.contents;
     const body = JSON.parse(raw || '{}');
-    if (body.action === 'oku') return json_({ ok: true, data: oku(body.session, body.ticket) });
-    if (body.action === 'kaydet') return json_({ ok: true, data: kaydet(body.payload) });
-    if (body.action === 'cikis') return json_({ ok: true, data: cikis(body.session) });
+    if (body.action === 'login42') return json_({ ok: true, data: baslat42_(body.state) });
+    if (yetki42_(body.exit42)) CacheService.getScriptCache().remove('intra:' + body.exit42);
+    const intra = body.callback42 ? giris42_(body.callback42) : body.intra;
+    if (body.action === 'oku') {
+      const data = oku(body.session, body.ticket, intra);
+      if (body.callback42 && !data.intra) data.notice = '42 girişi başarısız. Tekrar deneyin.';
+      return json_({ ok: true, data });
+    }
+    if (body.action === 'kaydet') return json_({ ok: true, data: kaydet(body.payload, intra) });
+    if (body.action === 'cikis') return json_({ ok: true, data: cikis(body.session, intra) });
     throw Error('Geçersiz işlem.');
   } catch (err) {
     return json_({ ok: false, error: err && err.message ? err.message : 'Sunucu hatası.' });

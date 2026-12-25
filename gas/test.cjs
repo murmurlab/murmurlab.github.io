@@ -11,7 +11,10 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 // 1. Static checks: no Sheets dependency, no google.script.* in frontend
 assert(!src.includes('SpreadsheetApp'), 'Code.gs must not reference SpreadsheetApp');
 assert(!src.includes('@OnlyCurrentDoc'), 'Code.gs must not have @OnlyCurrentDoc');
-assert.deepEqual(manifest.oauthScopes, ['https://www.googleapis.com/auth/userinfo.email']);
+assert.deepEqual(manifest.oauthScopes, [
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/script.external_request',
+]);
 assert(!html.includes('google.script'), 'index.html must not depend on google.script.*');
 assert(!html.includes('PropertiesService'));
 
@@ -252,3 +255,28 @@ assert.equal(afterLogout.data.email, '');
 assert(!('panel' in afterLogout.data));
 
 console.log('All standalone GAS JSON API + ticket/session + security tests passed!');
+
+db.INTRA_UID = 'test';
+db.INTRA_SECRET = 'mock-secret';
+db.tasarim = JSON.stringify({ summary: 'public' });
+db.EXTRA_PRODUCT_DETAILS = 'private';
+const state = Utilities.getUuid();
+assert(post({ action: 'login42', state }).ok);
+const callback42 = { state, code: 'mock-code' };
+global.UrlFetchApp = {
+  fetch: (url) => ({
+    getResponseCode: () => 200,
+    getContentText: () => JSON.stringify(url.endsWith('/me') ? { id: 42 } : { access_token: 'mock' }),
+  }),
+};
+const read42 = (options) => post({ action: 'oku', ...options }).data;
+assert(!read42({}).extraProducts);
+assert.equal(read42({}).design.summary, 'public');
+const { intra } = read42({ callback42 });
+assert(intra);
+assert.equal(read42({ intra }).extraProducts, 'private');
+
+assert(!read42({ callback42 }).extraProducts);
+assert(!read42({ exit42: intra, intra }).extraProducts);
+assert(!read42({ intra }).extraProducts);
+console.log('42 access, replay and logout OK');

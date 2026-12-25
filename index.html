@@ -747,6 +747,11 @@
       #app .row article b:first-child {
         font-weight: 550;
       }
+      #intraLogin {
+        display: block;
+        width: fit-content;
+        margin: 16px auto 0;
+      }
       #pressTitle {
         margin: 12px 0 18px;
       }
@@ -1053,6 +1058,7 @@
               Ayarlar
             </button>
             <button id="logout" hidden>Çıkış yap ↗</button>
+            <button id="intraLogout" type="button" hidden>42 oturumunu kapat</button>
           </div>
           <div id="editBar" hidden>
             <button id="customize">Görünüm ve metinler</button>
@@ -1128,9 +1134,14 @@
                   <button id="copy" data-t="copy"></button>
                 </div>
                 <p id="user" hidden></p>
-                <div id="productSummary" hidden>
+                <div id="productSummary">
                   <h2>Ürün detayları</h2>
                   <p id="summaryText"></p>
+                  <div id="extraProducts" hidden>
+                    <h3>Ek ürün detayları</h3>
+                    <p id="extraText" style="white-space: pre-wrap; overflow-wrap: anywhere"></p>
+                  </div>
+                  <button id="intraLogin" type="button">42 ile giriş yap</button>
                 </div>
               </section>
             </div>
@@ -1857,6 +1868,11 @@
         el('pressTitle').textContent = data.title;
         el('products').replaceChildren(...data.blocks.map((b) => card(b, editing)));
         el('productSection').hidden = !editing && !data.blocks.length;
+        el('extraProducts').hidden = !view.intra;
+        el('extraText').textContent = view.intra ? view.extraProducts || 'Henüz ek ürün detayı girilmedi.' : '';
+        el('intraLogin').hidden = !!view.intra;
+        el('intraLogout').hidden = !view.intra;
+
         el('addBlock').hidden = !editing;
       }
       function inlineText(node, label, enabled, single = true) {
@@ -1895,7 +1911,7 @@
               }
             : null;
         });
-        el('topbar').hidden = !view.email;
+        el('topbar').hidden = !view.email && !view.intra;
         el('normal').hidden = !!draft;
         el('editBar').hidden = !draft;
         el('topbar').classList.toggle('editing', !!draft);
@@ -1926,8 +1942,7 @@
         summaryText.textContent = design.summary || '';
         inlineText(summaryText, 'Ürün açıklamasını buraya yazın', editing, false);
         summaryText.oninput = editing ? () => { design.summary = (summaryText.innerText ?? summaryText.textContent).trim(); } : null;
-        el('productSummary').hidden = !editing && !design.summary;
-        el('transfer').hidden = el('signin').hidden && !bank && !view.denied && el('productSummary').hidden;
+        summaryText.hidden = !editing && !design.summary;
         const ready = Number.isFinite(view.total) && Number.isFinite(view.goal) && view.goal > 0;
         const donated = (view.donations || []).reduce(
           (sum, row) => sum + (row.kind === 'Bağış' ? row.amount : 0),
@@ -2383,7 +2398,45 @@
         el('panel').inert = b;
         el('app').inert = b;
       }
-      function send(payload = null, ticket = '', exitToken = '', refresh = false) {
+      const intraKey = 'katki:42';
+      let intra = '';
+      let callback42 = null;
+      function remember42(value) {
+        intra = value || '';
+        try {
+          if (intra) sessionStorage.setItem(intraKey, intra);
+          else sessionStorage.removeItem(intraKey);
+        } catch {}
+      }
+      el('intraLogin').onclick = async () => {
+        if (location.origin !== 'https://fund.murmurs.world') {
+          return location.assign('https://fund.murmurs.world/#productSummary');
+        }
+        el('intraLogin').disabled = true;
+        try {
+          const state = crypto.randomUUID();
+          sessionStorage.setItem(intraKey + ':state', state);
+          const response = await fetch(API_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'login42', state }),
+          });
+          const result = await response.json();
+          if (!result.ok) throw Error();
+          location.assign(result.data);
+        } catch {
+          el('intraLogin').disabled = false;
+          statusText('42 girişi başlatılamadı. Tekrar deneyin.');
+        }
+      };
+      el('intraLogout').onclick = () => {
+        const token = intra;
+        remember42('');
+        delete view.intra;
+        delete view.extraProducts;
+        renderPage();
+        send(null, '', '', false, token);
+      };
+      function send(payload = null, ticket = '', exitToken = '', refresh = false, exit42 = '') {
         if (busy) return;
         if (local) {
           draw({ total: null, goal: null, donations: null });
@@ -2425,6 +2478,7 @@
             delete d.session;
           }
           if (!d.email) remember('');
+          remember42(d.intra);
           draw(d, payload?.type);
           statusText(
             d.notice ||
@@ -2442,6 +2496,10 @@
           : payload
             ? { action: 'kaydet', payload: { ...payload, rev, session } }
             : { action: 'oku', session, ticket };
+        reqBody.intra = intra;
+        reqBody.exit42 = exit42;
+        reqBody.callback42 = callback42;
+        callback42 = null;
         fetch(API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -2475,6 +2533,21 @@
           session = sessionStorage.getItem(sessionKey) || '';
         } catch {}
         const params = new URLSearchParams(window.location.search);
+        el('intraLogin').disabled = false;
+        let expectedState;
+        try {
+          intra = sessionStorage.getItem(intraKey) || '';
+          expectedState = sessionStorage.getItem(intraKey + ':state');
+        } catch {}
+        if (params.has('code') || params.has('error')) {
+          const state = params.get('state');
+          if (state && state === expectedState) {
+            callback42 = { state, code: params.get('code') };
+            try { sessionStorage.removeItem(intraKey + ':state'); } catch {}
+          }
+          for (const key of ['state', 'code', 'error', 'error_description']) params.delete(key);
+          history.replaceState({}, '', location.pathname + '#productSummary');
+        }
         const ticket = params.get('ticket') || params.get('giris') || '';
         if (ticket) {
           params.delete('ticket');
