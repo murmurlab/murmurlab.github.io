@@ -280,3 +280,32 @@ assert(!read42({ callback42 }).extraProducts);
 assert(!read42({ exit42: intra, intra }).extraProducts);
 assert(!read42({ intra }).extraProducts);
 console.log('42 access, replay and logout OK');
+
+const warn = console.warn;
+function checkFailure42(fetch, expected) {
+  const logs = [];
+  console.warn = (...args) => logs.push(args);
+  try {
+    const state = Utilities.getUuid();
+    assert(post({ action: 'login42', state }).ok);
+    global.UrlFetchApp.fetch = fetch;
+    const result = read42({ callback42: { state, code: 'private-code' } });
+    assert.equal(result.notice, '42 girişi başarısız (' + expected + '). Tekrar deneyin.');
+    assert.deepEqual(logs, [[expected]]);
+    assert(!result.extraProducts && !result.intra);
+  } finally {
+    console.warn = warn;
+  }
+}
+checkFailure42(() => { throw Error('script.external_request private-code'); }, '42-TOKEN-PERMISSION');
+checkFailure42(() => ({
+  getResponseCode: () => 401,
+  getContentText: () => JSON.stringify({ error: 'invalid_client', description: 'private-code' }),
+}), '42-TOKEN-401-CLIENT');
+checkFailure42(url => ({
+  getResponseCode: () => url.endsWith('/me') ? 403 : 200,
+  getContentText: () => '{"access_token":"private-token"}',
+}), '42-PROFILE-403');
+delete db.INTRA_SECRET;
+checkFailure42(() => assert.fail(), '42-CONFIG-MISSING');
+console.log('42 diagnostic redaction OK');

@@ -182,44 +182,71 @@ function baslat42_(state) {
 }
 
 function giris42_(callback) {
-  const { state, code } = callback;
-  if (typeof code !== 'string' || !code || code.length > 1024 || typeof state !== 'string' || !/^[a-f0-9-]{36}$/.test(state)) return '';
-  const cache = CacheService.getScriptCache();
-  const valid = kilit_(() => {
-    const key = 'state42:' + state;
-    const exists = cache.get(key);
-    cache.remove(key);
-    return exists;
-  });
-  if (!valid) return '';
-  const props = PropertiesService.getScriptProperties();
+  let stage = 'STATE';
+  function fail(reason) {
+    // Only internal labels and HTTP status numbers may reach logs or the UI.
+    const diagnostic = '42-' + stage + '-' + reason;
+    console.warn(diagnostic);
+    return { diagnostic };
+  }
   try {
+    const { state, code } = callback;
+    if (typeof code !== 'string' || !code || code.length > 1024 || typeof state !== 'string' || !/^[a-f0-9-]{36}$/.test(state)) return fail('INVALID');
+    const cache = CacheService.getScriptCache();
+    const valid = kilit_(() => {
+      const key = 'state42:' + state;
+      const exists = cache.get(key);
+      cache.remove(key);
+      return exists;
+    });
+    if (!valid) return fail('EXPIRED');
+    stage = 'CONFIG';
+    const props = PropertiesService.getScriptProperties();
+    const uid = props.getProperty('INTRA_UID');
+    const secret = props.getProperty('INTRA_SECRET');
+    if (!uid || !secret) return fail('MISSING');
+    stage = 'TOKEN';
     const response = UrlFetchApp.fetch('https://api.intra.42.fr/oauth/token', {
       method: 'post',
       muteHttpExceptions: true,
       followRedirects: false,
       payload: {
         grant_type: 'authorization_code',
-        client_id: props.getProperty('INTRA_UID'),
-        client_secret: props.getProperty('INTRA_SECRET'),
+        client_id: uid,
+        client_secret: secret,
         redirect_uri: SITE_URL,
         code,
       },
     });
-    if (response.getResponseCode() !== 200) return '';
+    const status = response.getResponseCode();
+    if (status !== 200) {
+      let reason = String(status);
+      try {
+        const error = JSON.parse(response.getContentText()).error;
+        if (error === 'invalid_client') reason += '-CLIENT';
+        if (error === 'invalid_grant') reason += '-GRANT';
+      } catch (_) {}
+      return fail(reason);
+    }
+    stage = 'TOKEN_BODY';
     const token = JSON.parse(response.getContentText()).access_token;
-    if (!token) return '';
+    if (!token) return fail('MISSING');
+    stage = 'PROFILE';
     const profile = UrlFetchApp.fetch('https://api.intra.42.fr/v2/me', {
       headers: { Authorization: 'Bearer ' + token },
       followRedirects: false,
       muteHttpExceptions: true,
     });
-    if (profile.getResponseCode() !== 200 || !JSON.parse(profile.getContentText()).id) return '';
+    if (profile.getResponseCode() !== 200) return fail(profile.getResponseCode());
+    stage = 'PROFILE_BODY';
+    if (!JSON.parse(profile.getContentText()).id) return fail('MISSING');
+    stage = 'SESSION';
     const session = Utilities.getUuid();
     cache.put('intra:' + session, '1', 21600);
-    return session;
+    return { session };
   } catch (err) {
-    return '';
+    const permission = /script[.]external_request|permission to call UrlFetchApp/i.test(String(err));
+    return fail(permission ? 'PERMISSION' : 'ERROR');
   }
 }
 
@@ -423,10 +450,13 @@ function doPost(e) {
     const body = JSON.parse(raw || '{}');
     if (body.action === 'login42') return json_({ ok: true, data: baslat42_(body.state) });
     if (yetki42_(body.exit42)) CacheService.getScriptCache().remove('intra:' + body.exit42);
-    const intra = body.callback42 ? giris42_(body.callback42) : body.intra;
+    const login = body.callback42 ? giris42_(body.callback42) : null;
+    const intra = login ? login.session : body.intra;
     if (body.action === 'oku') {
       const data = oku(body.session, body.ticket, intra);
-      if (body.callback42 && !data.intra) data.notice = '42 girişi başarısız. Tekrar deneyin.';
+      if (login && !data.intra) {
+        data.notice = '42 girişi başarısız (' + (login.diagnostic || '42-SESSION-EXPIRED') + '). Tekrar deneyin.';
+      }
       return json_({ ok: true, data });
     }
     if (body.action === 'kaydet') return json_({ ok: true, data: kaydet(body.payload, intra) });
