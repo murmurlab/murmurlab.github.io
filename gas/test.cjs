@@ -281,6 +281,139 @@ assert(!read42({ exit42: intra, intra }).extraProducts);
 assert(!read42({ intra }).extraProducts);
 console.log('42 access, replay and logout OK');
 
+// Admin editing of EXTRA_PRODUCT_DETAILS via type: 'details'
+function loginAs(email) {
+  activeUser = email;
+  effectiveUser = email;
+  const page = doGet({ parameter: { redirect: 'https://fund.murmurs.world/' } });
+  const ticket = page.html.match(/\?ticket=([a-f0-9-]{36})/)[1];
+  activeUser = '';
+  effectiveUser = 'admin@example.com';
+  return post({ action: 'oku', ticket }).data;
+}
+
+const adminData = loginAs('admin@example.com');
+assert.equal(adminData.panel.extraProducts, 'private');
+assert(!('extraProducts' in adminData));
+const freshAdminSession = adminData.session;
+let curRev = adminData.panel.rev;
+
+const anonCheck = read42({});
+assert(!('panel' in anonCheck));
+assert(!('extraProducts' in anonCheck));
+
+const memberData = loginAs('member@example.com');
+assert(!('panel' in memberData));
+assert(!('extraProducts' in memberData));
+
+// Fresh 42 session to verify gated visibility after edits
+const state2 = Utilities.getUuid();
+assert(post({ action: 'login42', state: state2 }).ok);
+const intra2 = read42({ callback42: { state: state2, code: 'mock-code-2' } }).intra;
+assert(intra2);
+
+// Non-admin with valid 42 token cannot save extraProducts
+assert.equal(
+  post({
+    action: 'kaydet',
+    intra: intra2,
+    payload: {
+      type: 'details',
+      session: memberData.session,
+      rev: curRev,
+      title: 'Ürün detayları',
+      blocks: [{ heading: 'Set', link: '', video: '', image: '', alt: '', runs: [] }],
+      extraProducts: 'hacked',
+    },
+  }).error,
+  'Yönetici yetkisi gerekli.'
+);
+
+// Admin saves extraProducts via details
+const saveExtra = post({
+  action: 'kaydet',
+  payload: {
+    type: 'details',
+    session: freshAdminSession,
+    rev: curRev,
+    title: 'Ürün detayları',
+    blocks: [{ heading: 'Set', link: '', video: '', image: '', alt: '', runs: [] }],
+    extraProducts: 'Yeni ek detaylar',
+  },
+});
+assert.equal(saveExtra.ok, true);
+assert.equal(saveExtra.data.panel.extraProducts, 'Yeni ek detaylar');
+assert(!('extraProducts' in saveExtra.data));
+assert.equal(read42({ intra: intra2 }).extraProducts, 'Yeni ek detaylar');
+assert(!read42({}).extraProducts);
+curRev = saveExtra.data.panel.rev;
+
+// Saving details with extraProducts omitted preserves existing value
+const saveOmitted = post({
+  action: 'kaydet',
+  payload: {
+    type: 'details',
+    session: freshAdminSession,
+    rev: curRev,
+    title: 'Ürün detayları',
+    blocks: [{ heading: 'Set', link: '', video: '', image: '', alt: '', runs: [] }],
+  },
+});
+assert.equal(saveOmitted.ok, true);
+assert.equal(saveOmitted.data.panel.extraProducts, 'Yeni ek detaylar');
+assert.equal(read42({ intra: intra2 }).extraProducts, 'Yeni ek detaylar');
+curRev = saveOmitted.data.panel.rev;
+
+// Validation: overlong (> 4000 chars) and (> 8800 UTF-8 bytes within 4000 chars)
+const tooLongChars = post({
+  action: 'kaydet',
+  payload: {
+    type: 'details',
+    session: freshAdminSession,
+    rev: curRev,
+    title: 'Ürün detayları',
+    blocks: [{ heading: 'Set', link: '', video: '', image: '', alt: '', runs: [] }],
+    extraProducts: 'a'.repeat(4001),
+  },
+});
+assert.equal(tooLongChars.ok, false);
+assert.match(tooLongChars.error, /4000/);
+
+const tooLongBytes = post({
+  action: 'kaydet',
+  payload: {
+    type: 'details',
+    session: freshAdminSession,
+    rev: curRev,
+    title: 'Ürün detayları',
+    blocks: [{ heading: 'Set', link: '', video: '', image: '', alt: '', runs: [] }],
+    extraProducts: '€'.repeat(3000),
+  },
+});
+assert.equal(tooLongBytes.ok, false);
+assert.equal(tooLongBytes.error, 'Ek ürün detayları çok uzun.');
+
+// Saving details with extraProducts: '' clears EXTRA_PRODUCT_DETAILS
+const saveCleared = post({
+  action: 'kaydet',
+  payload: {
+    type: 'details',
+    session: freshAdminSession,
+    rev: curRev,
+    title: 'Ürün detayları',
+    blocks: [{ heading: 'Set', link: '', video: '', image: '', alt: '', runs: [] }],
+    extraProducts: '',
+  },
+});
+assert.equal(saveCleared.ok, true);
+assert.equal(saveCleared.data.panel.extraProducts, '');
+assert.equal(read42({ intra: intra2 }).extraProducts, '');
+
+// Clean up sessions & restore extra property for diagnostic checks
+post({ action: 'cikis', session: freshAdminSession, exit42: intra2 });
+post({ action: 'cikis', session: memberData.session });
+console.log('Extra product details editing & validation OK');
+
 const warn = console.warn;
 function checkFailure42(fetch, expected) {
   const logs = [];

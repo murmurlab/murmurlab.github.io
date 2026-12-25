@@ -306,7 +306,7 @@ function durum_(p, me, intra) {
     result.iban = c.iban;
     result.owner = c.owner;
   }
-  if (admin) result.panel = { ...c, rows };
+  if (admin) result.panel = { ...c, rows, extraProducts: data.EXTRA_PRODUCT_DETAILS || '' };
   return result;
 }
 
@@ -354,6 +354,12 @@ function kaydet(input, intra) {
     const update = {};
     if (input.type === 'details') {
       detaylar_(input, update);
+      if (input.extraProducts !== undefined) {
+        const extra = metin_(input.extraProducts, 4000);
+        if (encodeURIComponent(extra).replace(/%[0-9A-F]{2}/g, '_').length > 8800)
+          throw Error('Ek ürün detayları çok uzun.');
+        update.EXTRA_PRODUCT_DETAILS = extra;
+      }
       if (input.design) {
         update.tasarim = tasarim_(input.design);
         c.title = metin_(input.campaignTitle, 100);

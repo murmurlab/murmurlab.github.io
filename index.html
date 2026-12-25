@@ -1868,8 +1868,20 @@
         el('pressTitle').textContent = data.title;
         el('products').replaceChildren(...data.blocks.map((b) => card(b, editing)));
         el('productSection').hidden = !editing && !data.blocks.length;
-        el('extraProducts').hidden = !view.intra;
-        el('extraText').textContent = view.intra ? view.extraProducts || 'Henüz ek ürün detayı girilmedi.' : '';
+        el('extraProducts').hidden = !editing && !view.intra;
+        const extraText = el('extraText');
+        const extraValue = draft ? draft.extraProducts || '' : view.extraProducts || '';
+        extraText.textContent = editing
+          ? extraValue
+          : view.intra
+            ? extraValue || 'Henüz ek ürün detayı girilmedi.'
+            : '';
+        inlineText(extraText, 'Ek ürün detaylarını buraya yazın', editing, false);
+        extraText.oninput = editing
+          ? () => {
+              draft.extraProducts = (extraText.innerText ?? extraText.textContent).trim();
+            }
+          : null;
         el('intraLogin').hidden = !!view.intra;
         el('intraLogout').hidden = !view.intra;
 
@@ -2075,12 +2087,13 @@
           return false;
         }
         const campaignTitle = el('title').textContent.trim(),
-          title = el('pressTitle').textContent.trim();
+          title = el('pressTitle').textContent.trim(),
+          extraProducts = (el('extraText').innerText ?? el('extraText').textContent).trim();
         if (!title || !campaignTitle) {
           statusText('Kampanya ve ürün başlıklarını doldur.');
           return false;
         }
-        draft = { type: 'details', campaignTitle, title, blocks, design };
+        draft = { type: 'details', campaignTitle, title, blocks, design, extraProducts };
         return true;
       }
       el('customize').onclick = openDesigner;
@@ -2090,6 +2103,7 @@
           campaignTitle: view.title,
           ...clone(view.details || defaults),
           design,
+          extraProducts: view.extraProducts ?? view.panel?.extraProducts ?? '',
         };
         preview = false;
         renderPage();
@@ -2309,6 +2323,7 @@
           'palette',
           'order',
           'products',
+          'extraText',
           'user',
           'recipient',
         ])
