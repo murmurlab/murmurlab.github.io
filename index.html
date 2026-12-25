@@ -352,6 +352,50 @@
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
+      .paymentHeading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+      }
+      #paymentTools {
+        display: flex;
+        align-items: center;
+        max-width: 100%;
+        border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+        border-radius: 8px;
+      }
+      #paymentTools select {
+        width: auto;
+        min-width: 0;
+        height: 28px;
+        margin: 0;
+        padding: 0 4px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #paymentTools select + select {
+        border-inline-start: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+      }
+      #donations .portion {
+        font-size: .84em;
+        font-weight: 500;
+        margin-inline-start: 6px;
+        opacity: .78;
+      }
+      #donations article > b {
+        margin-inline-start: auto;
+        text-align: right;
+        white-space: normal;
+      }
+      #donations .recorded { white-space: nowrap; }
       .surplus {
         display: inline-block;
         margin-inline-start: 7px;
@@ -500,7 +544,7 @@
       #transfer {
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        justify-content: flex-start;
       }
       #app section,
       header,
@@ -1092,7 +1136,20 @@
             </div>
             <div id="second" class="stack">
               <section id="paid" aria-labelledby="donationsTitle">
-                <h2 id="donationsTitle" data-t="donors"></h2>
+                <div class="paymentHeading">
+                  <h2 id="donationsTitle" data-t="donors"></h2>
+                  <div id="paymentTools" role="group" aria-label="Ödemeleri sırala" hidden>
+                    <select id="amountOrder" aria-label="Tutar sırası">
+                      <option value="desc">↓ Azalan</option>
+                      <option value="asc">↑ Artan</option>
+                    </select>
+                    <select id="kindOrder" aria-label="Tür önceliği">
+                      <option value="">Karışık</option>
+                      <option value="Bağış">Önce bağış</option>
+                      <option value="Ödeme">Önce ödeme</option>
+                    </select>
+                  </div>
+                </div>
                 <p id="emptyDonations" data-t="emptyDonors"></p>
                 <small id="simulatedDiff" hidden>Yeşil farklar simülasyondaki kişi başı tutara göre hesaplanır.</small>
                 <ul id="donations" class="payments"></ul>
@@ -1901,11 +1958,8 @@
         const updateSurplus = simulated || el('simulatedDiff').hidden === false;
         el('simulatedDiff').hidden = !simulated || !view.people;
         if (updateSurplus) {
-          const rows = el('donations').children;
-          view.donations?.forEach((row, index) => {
+          paymentEntries.forEach(({ row, amount }) => {
             if (row.kind !== 'Ödeme') return;
-            const amount = rows[index]?.querySelector('article > b');
-            if (!amount) return;
             amount.querySelector('.surplus')?.remove();
             if (donated > 0) appendSurplus(amount, row, perPerson);
           });
@@ -2080,10 +2134,27 @@
         target.append(extra);
       }
 
+      const paymentEntries = [];
+      const portionFormat = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 2 });
+      function sortPayments() {
+        const first = el('kindOrder').value;
+        const direction = el('amountOrder').value === 'asc' ? 1 : -1;
+        const ordered = paymentEntries.slice().sort(({ row: a }, { row: b }) => {
+          const group = first ? Number(b.kind === first) - Number(a.kind === first) : 0;
+          return group || direction * (a.amount - b.amount);
+        });
+        el('donations').replaceChildren(...ordered.map(entry => entry.item));
+      }
+      el('amountOrder').onchange = el('kindOrder').onchange = sortPayments;
+
       function drawDonations(rows, id = 'donations', manage = false) {
         const list = el(id);
         list.replaceChildren();
 
+        if (id === 'donations') {
+          paymentEntries.length = 0;
+          el('paymentTools').hidden = !rows?.length;
+        }
         if (!manage) {
           const empty = id === 'donations' ? el('emptyDonations') : el('emptyPlans');
           empty.hidden = !!rows?.length;
@@ -2101,8 +2172,20 @@
           const name = document.createElement('b');
           const amount = document.createElement('b');
           name.textContent = row.name || 'Anonim';
-          amount.textContent = money(row.amount);
-          if (id === 'donations' && hasDonation) appendSurplus(amount, row);
+          if (id === 'donations') {
+            const recorded = make('span', money(row.amount));
+            recorded.className = 'recorded';
+            if (view.total > 0) {
+              const fraction = row.amount / view.total;
+              const portion = make('span', fraction > 0 && fraction < 0.0001 ? '<%0,01' : portionFormat.format(fraction));
+              portion.className = 'portion';
+              portion.title = 'Toplanan gerçek tutardaki payı';
+              recorded.append(portion);
+            }
+            amount.append(recorded);
+            if (hasDonation) appendSurplus(amount, row);
+            paymentEntries.push({row, amount, item});
+          } else amount.textContent = money(row.amount);
           const identity = make('div');
           identity.append(name);
           if (row.kind) {
@@ -2125,8 +2208,9 @@
                   send({ type: 'removePlan', id: row.id });
               })
             );
-          list.append(item);
+          if (id !== 'donations') list.append(item);
         }
+        if (id === 'donations') sortPayments();
       }
 
       function showAccounts(addresses) {
