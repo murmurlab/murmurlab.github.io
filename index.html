@@ -81,6 +81,55 @@
       #campaign {
         --stripe: repeating-linear-gradient(135deg, #e6e9e8 0 4px, #bec8c5 4px 6px);
       }
+      #track { position: relative; }
+      .grip {
+        position: absolute;
+        top: 0;
+        width: 32px;
+        height: 50%;
+        transform: translateX(-50%);
+        touch-action: none;
+        cursor: ew-resize;
+        display: grid;
+        place-items: center;
+        user-select: none;
+      }
+      #paidGrip { top: 50%; }
+      .grip::before {
+        content: '';
+        width: 4px;
+        height: 60%;
+        border-radius: 5px;
+        background: #123e38;
+        box-shadow: 0 0 0 1.5px white, 0 1px 4px #0006;
+      }
+      .grip:is(:hover, :focus-visible, :active)::before { background: #db7629; }
+      #analysisTools {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 12px;
+        gap: 10px;
+        font-size: 13px;
+      }
+      #analysisNote:empty { display: none; }
+      #analysisTools.active { color: var(--totalColor); font-weight: 700; }
+      #refreshData {
+        flex: none;
+        width: 34px;
+        height: 34px;
+        padding: 6px;
+        border-radius: 50%;
+        color: var(--onHero);
+        background: transparent;
+        border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+        cursor: pointer;
+      }
+      #refreshData svg { display: block; width: 100%; }
+      @keyframes refresh { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: no-preference) {
+        #refreshData:disabled svg { animation: refresh 1s linear infinite; }
+      }
       #bar {
         position: relative;
         isolation: isolate;
@@ -992,10 +1041,14 @@
                 <svg id="totalGuide" class="guides" aria-hidden="true" viewBox="0 0 1000 8" preserveAspectRatio="none">
                   <path id="totalRange" transform="translate(0 8) scale(1 -1)" />
                 </svg>
-                <div id="bar">
-                  <span class="gift"><strong id="giftPct"></strong></span>
-                  <span class="paid"><strong id="paidPct"></strong></span>
-                  <span class="balance"><strong id="remainingPct"></strong></span>
+                <div id="track">
+                  <div id="bar">
+                    <span class="gift"><strong id="giftPct"></strong></span>
+                    <span class="paid"><strong id="paidPct"></strong></span>
+                    <span class="balance"><strong id="remainingPct"></strong></span>
+                  </div>
+                  <div class="grip" id="giftGrip" role="slider" tabindex="0" aria-label="Bağış tutarı" hidden></div>
+                  <div class="grip" id="paidGrip" role="slider" tabindex="0" aria-label="Ödeme tutarı" hidden></div>
                 </div>
                 <svg class="guides" aria-hidden="true" viewBox="0 0 1000 8" preserveAspectRatio="none">
                   <path id="giftGuide" />
@@ -1006,6 +1059,14 @@
                   <span class="gift">Bağış <b id="giftAmount"></b></span>
                   <span class="paid">Ödeme <b id="paidAmount"></b></span>
                   <span class="balance"><span id="remainingLabel"></span><b id="remainingAmount"></b></span>
+                </div>
+                <div id="analysisTools" hidden>
+                  <span id="analysisNote" role="status"></span>
+                  <button id="refreshData" type="button" title="Güncel verileri al ve sıfırla" aria-label="Güncel verileri al ve sıfırla">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 10a9 9 0 1 0 0 5M21 4v6h-6"/>
+                    </svg>
+                  </button>
                 </div>
               </header>
               <section id="transfer">
@@ -1033,6 +1094,7 @@
               <section id="paid" aria-labelledby="donationsTitle">
                 <h2 id="donationsTitle" data-t="donors"></h2>
                 <p id="emptyDonations" data-t="emptyDonors"></p>
+                <small id="simulatedDiff" hidden>Yeşil farklar simülasyondaki kişi başı tutara göre hesaplanır.</small>
                 <ul id="donations" class="payments"></ul>
               </section>
               <section id="planned" aria-labelledby="plansTitle">
@@ -1815,11 +1877,56 @@
           0
         );
         const paid = view.total - donated;
+        baseAmounts = [donated, paid];
+        canSimulate = ready && !draft && view.total <= view.goal;
+        el('analysisTools').hidden = !!draft || !ready;
+        renderAmounts(donated, paid);
+        drawDonations(view.donations);
+        drawDonations(view.plans || [], 'plans');
+        el('app').hidden = false;
+      }
+      // Simülasyon gerçek kayıtları ve oturum verilerini değiştirmez.
+      let baseAmounts = [], amounts = [], canSimulate = false;
+      const grips = [el('giftGrip'), el('paidGrip')];
+      function renderAmounts(donated, paid) {
+        amounts = [donated, paid];
+        const simulated = amounts.some((n, i) => n !== baseAmounts[i]);
+        const total = simulated ? donated + paid : view.total;
+        const ready = Number.isFinite(total) && view.goal > 0;
+        el('remainingLabel').textContent = ready && total >= view.goal ? design.text.reached : design.text.left;
+        const perPerson = simulated && view.people > 0
+          ? Math.round((view.goal - donated) / view.people)
+          : view.perPerson;
+        el('analysisTools').classList.toggle('active', simulated);
+        const updateSurplus = simulated || el('simulatedDiff').hidden === false;
+        el('simulatedDiff').hidden = !simulated || !view.people;
+        if (updateSurplus) {
+          const rows = el('donations').children;
+          view.donations?.forEach((row, index) => {
+            if (row.kind !== 'Ödeme') return;
+            const amount = rows[index]?.querySelector('article > b');
+            if (!amount) return;
+            amount.querySelector('.surplus')?.remove();
+            if (donated > 0) appendSurplus(amount, row, perPerson);
+          });
+        }
+        el('analysisNote').textContent = simulated
+          ? 'Önizleme değerlerini değiştirdiniz!'
+          : '';
+        grips.forEach((grip, i) => {
+          grip.hidden = !canSimulate;
+          if (!canSimulate) return;
+          grip.style.left = (i ? total : donated) * 100 / view.goal + '%';
+          grip.setAttribute('aria-valuemin', 0);
+          grip.setAttribute('aria-valuemax', (view.goal - amounts[1 - i]) / 100);
+          grip.setAttribute('aria-valuenow', amounts[i] / 100);
+          grip.setAttribute('aria-valuetext', money(amounts[i]));
+        });
         // Hedef aşılırsa iki bölümün birbirine oranını koru.
-        const scale = ready ? 100 / Math.max(view.goal, view.total) : 0;
+        const scale = ready ? 100 / Math.max(view.goal, total) : 0;
         const bar = el('bar');
         const giftEnd = Math.min(100, donated * scale);
-        const collectedEnd = ready && view.total >= view.goal ? 100 : view.total * scale;
+        const collectedEnd = ready && total >= view.goal ? 100 : total * scale;
         // En büyük kalan yöntemiyle üç tam yüzdeyi 100'e tamamla.
         const widths = [giftEnd, collectedEnd - giftEnd, 100 - collectedEnd];
         const percents = widths.map(Math.floor);
@@ -1842,21 +1949,50 @@
         drawGuide('giftGuide', 0, giftEnd);
         drawGuide('paidGuide', giftEnd, collectedEnd);
         drawGuide('remainingGuide', collectedEnd, 100);
-        el('remainingAmount').textContent = ready ? money(Math.max(0, view.goal - view.total)) : '—';
-        el('paidAmount').textContent = Number.isFinite(view.total) ? money(paid) : '—';
-        el('giftAmount').textContent = Number.isFinite(view.total) ? money(donated) : '—';
+        el('remainingAmount').textContent = ready ? money(Math.max(0, view.goal - total)) : '—';
+        el('paidAmount').textContent = Number.isFinite(total) ? money(paid) : '—';
+        el('giftAmount').textContent = Number.isFinite(total) ? money(donated) : '—';
         el('people').textContent = view.people ? '(' + view.people + ' kişi)' : '';
-        el('total').textContent = money(view.total);
-        el('share').hidden = !Number.isFinite(view.perPerson);
-        el('perPerson').textContent = Number.isFinite(view.perPerson)
-          ? (view.perPerson / 100).toLocaleString('tr-TR', {
-              minimumFractionDigits: view.perPerson % 100 ? 2 : 0,
+        el('total').textContent = money(total);
+        el('share').hidden = !Number.isFinite(perPerson);
+        el('perPerson').textContent = Number.isFinite(perPerson)
+          ? (perPerson / 100).toLocaleString('tr-TR', {
+              minimumFractionDigits: perPerson % 100 ? 2 : 0,
             }) + ' ₺'
           : '—';
-        drawDonations(view.donations);
-        drawDonations(view.plans || [], 'plans');
-        el('app').hidden = false;
       }
+      function adjustAmount(i, value) {
+        if (!canSimulate || busy) return;
+        const next = amounts.slice();
+        next[i] = Math.max(0, Math.min(view.goal - next[1 - i], value));
+        if (next[i] !== amounts[i]) renderAmounts(...next);
+      }
+      grips.forEach((grip, i) => {
+        let drag;
+        grip.onpointerdown = (e) => {
+          if (e.button !== 0 || !e.isPrimary || !canSimulate) return;
+          grip.setPointerCapture(e.pointerId);
+          drag = { x: e.clientX, start: amounts[i], width: el('track').getBoundingClientRect().width };
+        };
+        grip.onpointermove = (e) => {
+          if (!drag || !grip.hasPointerCapture(e.pointerId)) return;
+          const delta = (e.clientX - drag.x) * view.goal / drag.width;
+          adjustAmount(i, drag.start + Math.round(delta / 100) * 100);
+        };
+        grip.onlostpointercapture = () => { drag = null; };
+        grip.onkeydown = (e) => {
+          const n = amounts[i];
+          const keys = {ArrowLeft:n-10000, ArrowDown:n-10000, ArrowRight:n+10000, ArrowUp:n+10000, Home:0, End:view.goal};
+          if (!Object.hasOwn(keys, e.key)) return;
+          e.preventDefault();
+          adjustAmount(i, keys[e.key]);
+        };
+      });
+      el('refreshData').onclick = () => {
+        if (busy || draft) return;
+        renderAmounts(...baseAmounts);
+        send(null, '', '', true);
+      };
       function takeDraft() {
         if (preview) return true;
         const blocks = Array.from(el('products').children, (b) => b.read());
@@ -1935,12 +2071,12 @@
       }
       el('planCancel').onclick = () => editPlan(null);
 
-      function appendSurplus(target, row) {
-        if (row.kind !== 'Ödeme' || !Number.isFinite(view.perPerson) || row.amount <= view.perPerson)
+      function appendSurplus(target, row, share = view.perPerson) {
+        if (row.kind !== 'Ödeme' || !Number.isFinite(share) || row.amount <= share)
           return;
-        const extra = make('span', '+' + money(row.amount - view.perPerson));
+        const extra = make('span', '+' + money(row.amount - share));
         extra.className = 'surplus';
-        extra.title = 'Güncel kişi başı tutarın üzerindeki ödeme';
+        extra.title = 'Kişi başı tutarın üzerindeki ödeme';
         target.append(extra);
       }
 
@@ -2159,10 +2295,11 @@
       }
       function block(b) {
         busy = b;
+        if (!b) el('refreshData').disabled = false;
         el('panel').inert = b;
         el('app').inert = b;
       }
-      function send(payload = null, ticket = '', exitToken = '') {
+      function send(payload = null, ticket = '', exitToken = '', refresh = false) {
         if (busy) return;
         if (local) {
           draw({ total: null, goal: null, donations: null });
@@ -2171,10 +2308,17 @@
         }
         const request = ++generation;
         block(true);
-        statusText(exitToken ? 'Çıkış yapılıyor…' : payload ? 'Kaydediliyor…' : 'Yükleniyor…');
+        if (refresh) {
+          el('refreshData').disabled = true;
+          el('analysisNote').textContent = 'Güncelleniyor…';
+        } else statusText(exitToken ? 'Çıkış yapılıyor…' : payload ? 'Kaydediliyor…' : 'Yükleniyor…');
         function fail(e) {
           if (request !== generation) return;
           block(false);
+          if (refresh) {
+            el('analysisNote').textContent = 'Yenilenemedi. Son alınan veriler gösteriliyor.';
+            return;
+          }
           const message = e?.message || 'İşlem başarısız. Sayfayı yenileyin.';
           if (!payload || message.includes('Yönetici yetkisi gerekli')) {
             remember('');
@@ -2219,6 +2363,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(reqBody),
           redirect: 'follow',
+          signal: refresh && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
         })
           .then(async (res) => {
             let body = null;
