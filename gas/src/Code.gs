@@ -498,3 +498,15 @@ function doGet(e) {
     .setTitle('Yönlendiriliyor…')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
+
+// Run manually in the script editor with the account that deployed the API.
+function izin42() {
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [
+    'https://www.googleapis.com/auth/script.external_request',
+  ]);
+  const response = UrlFetchApp.fetch('https://api.intra.42.fr/', {
+    followRedirects: false,
+    muteHttpExceptions: true,
+  });
+  console.log('Dış bağlantı izni doğrulandı. HTTP ' + response.getResponseCode());
+}
